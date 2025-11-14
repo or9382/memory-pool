@@ -6,7 +6,8 @@
 static constexpr bool USE_POOLING = true;
 static constexpr bool INDIRECT_ACCESS = false;
 
-struct Empty {};
+template <typename T>
+using pointer_t = std::conditional_t<USE_POOLING, MemoryPoolPtr<T>, std::unique_ptr<T>>;
 
 class ValueHolder
 {
@@ -17,25 +18,30 @@ public:
 
     virtual constexpr ~ValueHolder() noexcept = default;
 
+    [[nodiscard]]
     constexpr int get_value() const noexcept { return _value; }
 
-    static constexpr auto INITIAL_POOL_SIZE = 1000000;
+    static constexpr auto INITIAL_POOL_SIZE = 170000;
 
 private:
     int _value;
 };
 
+template <>
+struct is_memory_pool_owner<ValueHolder>
+{
+    constexpr static auto value = false;
+};
+
 struct ValueHolderPointerHash
 {
-    std::uint64_t operator()(std::unique_ptr<ValueHolder> const& value_holder) const
+    std::uint64_t operator()(pointer_t<ValueHolder> const& value_holder) const
     {
         return std::hash<int>()(value_holder->get_value());
     }
 };
 
-class Small final
-    : public ValueHolder
-    , public std::conditional_t<USE_POOLING, MemoryPooled<Small>, Empty>
+class Small final : public ValueHolder
 {
 public:
     explicit constexpr Small(int const value) noexcept
@@ -46,9 +52,7 @@ private:
     std::byte value[1]{};
 };
 
-class Medium final
-    : public ValueHolder
-    , public std::conditional_t<USE_POOLING, MemoryPooled<Medium>, Empty>
+class Medium final : public ValueHolder
 {
 public:
     explicit constexpr Medium(int const value) noexcept
@@ -59,9 +63,7 @@ private:
     std::byte value[33]{};
 };
 
-class Big final
-    : public ValueHolder
-    , public std::conditional_t<USE_POOLING, MemoryPooled<Big>, Empty>
+class Big final : public ValueHolder
 {
 public:
     explicit constexpr Big(int const value) noexcept
@@ -72,7 +74,20 @@ private:
     std::byte value[257]{};
 };
 
-std::unique_ptr<ValueHolder> create_random_object(std::mt19937_64& rng)
+template <typename T, typename... Args>
+pointer_t<T> make_pointer(Args&&... args)
+{
+    if constexpr (USE_POOLING)
+    {
+        return make_memory_pool_ptr<T>(std::forward<Args>(args)...);
+    }
+    else
+    {
+        return std::make_unique<T>(std::forward<Args>(args)...);
+    }
+}
+
+pointer_t<ValueHolder> create_random_object(std::mt19937_64& rng)
 {
     static std::uniform_int_distribution value_distribution(
         std::numeric_limits<std::size_t>::min(),
@@ -85,13 +100,13 @@ std::unique_ptr<ValueHolder> create_random_object(std::mt19937_64& rng)
     switch (type_distribution(rng))
     {
     case 0:
-        return std::make_unique<Small>(value);
+        return make_pointer<Small>(value);
 
     case 1:
-        return std::make_unique<Small>(value);
+        return make_pointer<Medium>(value);
 
     case 2:
-        return std::make_unique<Small>(value);
+        return make_pointer<Big>(value);
 
     default:
         throw std::runtime_error("An unexpected type value was chosen.");
@@ -100,14 +115,14 @@ std::unique_ptr<ValueHolder> create_random_object(std::mt19937_64& rng)
 
 int main()
 {
-    static std::mt19937_64 rng(42);
+    static std::mt19937_64 rng(42); // NOLINT(*-msc51-cpp)
 
     std::unordered_set<
-        std::unique_ptr<ValueHolder>,
-        std::conditional_t<INDIRECT_ACCESS, ValueHolderPointerHash, std::hash<std::unique_ptr<ValueHolder>>>
+        pointer_t<ValueHolder>,
+        std::conditional_t<INDIRECT_ACCESS, ValueHolderPointerHash, std::hash<pointer_t<ValueHolder>>>
     > objects;
 
-    for (int i = 0; i < ValueHolder::INITIAL_POOL_SIZE * 5; i++)
+    for (int i = 0; i < 1000000 * 5; i++)
     {
         static std::uniform_int_distribution<std::size_t> action_distribution(0, ValueHolder::INITIAL_POOL_SIZE);
 
