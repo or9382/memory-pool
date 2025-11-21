@@ -19,7 +19,7 @@ public:
 
     constexpr int get_value() const noexcept { return _value; }
 
-    static constexpr auto INITIAL_POOL_SIZE = 1000000;
+    static constexpr auto INITIAL_POOL_SIZE = 200000;
 
 private:
     int _value;
@@ -88,10 +88,10 @@ std::unique_ptr<ValueHolder> create_random_object(std::mt19937_64& rng)
         return std::make_unique<Small>(value);
 
     case 1:
-        return std::make_unique<Small>(value);
+        return std::make_unique<Medium>(value);
 
     case 2:
-        return std::make_unique<Small>(value);
+        return std::make_unique<Big>(value);
 
     default:
         throw std::runtime_error("An unexpected type value was chosen.");
@@ -107,9 +107,9 @@ int main()
         std::conditional_t<INDIRECT_ACCESS, ValueHolderPointerHash, std::hash<std::unique_ptr<ValueHolder>>>
     > objects;
 
-    for (int i = 0; i < ValueHolder::INITIAL_POOL_SIZE * 5; i++)
+    for (int i = 0; i < 1000000 * 5; i++)
     {
-        static std::uniform_int_distribution<std::size_t> action_distribution(0, ValueHolder::INITIAL_POOL_SIZE);
+        static std::uniform_int_distribution<std::size_t> action_distribution(0, 1000000);
 
         if (auto const action_value = action_distribution(rng);
             action_value < objects.size())
@@ -121,6 +121,10 @@ int main()
             objects.insert(create_random_object(rng));
         }
     }
+
+    std::cout << "Max Small count:" << max_object_count<Small> << std::endl;
+    std::cout << "Max Medium count:" << max_object_count<Medium> << std::endl;
+    std::cout << "Max Big count:" << max_object_count<Big> << std::endl;
 
     return 0;
 }

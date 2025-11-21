@@ -62,6 +62,12 @@ private:
 };
 
 template <typename T>
+std::size_t object_count = 0;
+
+template <typename T>
+std::size_t max_object_count = 0;
+
+template <typename T>
 void* MemoryPooled<T>::operator new(std::size_t const)
 {
     if (_get_free_list().empty())
@@ -73,6 +79,9 @@ void* MemoryPooled<T>::operator new(std::size_t const)
     auto const object_slot = _get_free_list().back();
     _get_free_list().pop_back();
 
+    /* TODO: remove */ ++object_count<T>;
+    /* TODO: remove */ max_object_count<T> = std::max(object_count<T>, max_object_count<T>);
+
     return object_slot;
 }
 
@@ -80,6 +89,8 @@ template <typename T>
 void MemoryPooled<T>::operator delete(void* const p) noexcept
 {
     _get_free_list().push_back(p);
+
+    /* TODO: remove */ --object_count<T>;
 }
 
 #endif //MEMORYPROFILER_MYCLASS_H
